@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wiki Search</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+        }
+        .header {
+            text-align: center;
+            color: white;
+            margin-bottom: 40px;
+        }
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+        .search-box {
+            background: white;
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.1);
+            margin-bottom: 30px;
+        }
+        .search-input-container {
+            display: flex;
+            gap: 10px;
+        }
+        #searchInput {
+            flex: 1;
+            padding: 15px;
+            font-size: 16px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            outline: none;
+        }
+        #searchInput:focus {
+            border-color: #667eea;
+        }
+        #searchBtn {
+            padding: 15px 30px;
+            background: #667eea;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            cursor: pointer;
+            font-weight: 600;
+        }
+        #searchBtn:hover {
+            background: #5568d3;
+        }
+        #searchBtn:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        .results {
+            background: white;
+            border-radius: 12px;
+            padding: 30px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.1);
+            display: none;
+        }
+        .answer-section {
+            margin-bottom: 30px;
+        }
+        .answer-section h2 {
+            color: #333;
+            margin-bottom: 15px;
+            font-size: 1.5em;
+        }
+        .answer-text {
+            line-height: 1.8;
+            color: #555;
+            font-size: 16px;
+            white-space: pre-wrap;
+        }
+        .sources-section h2 {
+            color: #333;
+            margin-bottom: 20px;
+            font-size: 1.3em;
+        }
+        .source-card {
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 15px;
+            transition: all 0.3s;
+        }
+        .source-card:hover {
+            border-color: #667eea;
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.15);
+        }
+        .source-header {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+        .source-id {
+            background: #667eea;
+            color: white;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+        .source-title {
+            color: #667eea;
+            text-decoration: none;
+            font-weight: 600;
+            font-size: 16px;
+        }
+        .source-title:hover {
+            text-decoration: underline;
+        }
+        .source-excerpt {
+            color: #666;
+            font-size: 14px;
+            line-height: 1.6;
+            margin-bottom: 8px;
+        }
+        .source-meta {
+            color: #999;
+            font-size: 12px;
+        }
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #667eea;
+            font-size: 18px;
+        }
+        .spinner {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #667eea;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 20px auto;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .error {
+            background: #fee;
+            border: 1px solid #fcc;
+            color: #c33;
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>Wiki Search</h1>
+            <p>Search through internal documentation</p>
+        </div>
+
+        <div class="search-box">
+            <div class="search-input-container">
+                <input
+                    type="text"
+                    id="searchInput"
+                    placeholder="Ask anything about the wiki..."
+                    onkeypress="if(event.key==='Enter') search()"
+                >
+                <button id="searchBtn" onclick="search()">Search</button>
+            </div>
+        </div>
+
+        <div id="loadingDiv" class="loading" style="display: none;">
+            <div class="spinner"></div>
+            <p>Searching wiki...</p>
+        </div>
+
+        <div id="errorDiv" class="error" style="display: none;"></div>
+
+        <div id="resultsDiv" class="results">
+            <div class="answer-section">
+                <h2>Answer</h2>
+                <div id="answerText" class="answer-text"></div>
+            </div>
+
+            <div class="sources-section">
+                <h2>Sources</h2>
+                <div id="sourcesContainer"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Point this at wherever the backend is running.
+        // If you're using SSH port forwarding from a remote server, localhost works.
+        const API_URL = 'http://localhost:8000';
+
+        async function search() {
+            const query = document.getElementById('searchInput').value;
+            if (!query.trim()) return;
+
+            const startTime = performance.now();
+
+            document.getElementById('loadingDiv').style.display = 'block';
+            document.getElementById('resultsDiv').style.display = 'none';
+            document.getElementById('errorDiv').style.display = 'none';
+            document.getElementById('searchBtn').disabled = true;
+
+            try {
+                const response = await fetch(`${API_URL}/search`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ query: query })
+                });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+
+                const data = await response.json();
+                const endTime = performance.now();
+                const timeTaken = ((endTime - startTime) / 1000).toFixed(2);
+
+                document.getElementById('answerText').innerHTML = `
+                    <div style="background: #f0f7ff; padding: 10px; border-radius: 6px; margin-bottom: 15px; font-size: 14px; color: #666;">
+                        Query completed in <strong>${timeTaken}s</strong>
+                    </div>
+                    ${data.answer}
+                `;
+
+                const sourcesContainer = document.getElementById('sourcesContainer');
+                sourcesContainer.innerHTML = '';
+
+                data.sources.forEach(source => {
+                    const sourceCard = document.createElement('div');
+                    sourceCard.className = 'source-card';
+                    sourceCard.innerHTML = `
+                        <div class="source-header">
+                            <span class="source-id">[${source.id}]</span>
+                            <a href="${source.url}" target="_blank" class="source-title">
+                                ${source.title}
+                            </a>
+                        </div>
+                        <div class="source-excerpt">${source.excerpt}</div>
+                        <div class="source-meta">
+                            ${source.file_type} | Relevance: ${(source.score * 100).toFixed(1)}%
+                            ${source.citation_count ? ` | Cited ${source.citation_count}x in answer` : ''}
+                        </div>
+                    `;
+                    sourcesContainer.appendChild(sourceCard);
+                });
+
+                document.getElementById('resultsDiv').style.display = 'block';
+
+            } catch (error) {
+                document.getElementById('errorDiv').textContent = 'Error: ' + error.message;
+                document.getElementById('errorDiv').style.display = 'block';
+            } finally {
+                document.getElementById('loadingDiv').style.display = 'none';
+                document.getElementById('searchBtn').disabled = false;
+            }
+        }
+    </script>
+</body>
+</html>
